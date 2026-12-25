@@ -269,8 +269,23 @@ function renderParams() {
     });
   });
 }
+// The plate is never smaller than the peg plus 1 mm on each side (TinyHook.minimumMargin), so the peg's foot is on
+// it. The model holds to that too, but here the sliders follow it, so they always show the hook that is built: a
+// thicker peg makes the plate bigger, and the plate can't be made smaller than the peg. Returns whether it changed any.
+function applyRules() {
+  const smallest = Math.ceil(values['Hook diameter'] + 2 - 1e-9);
+  let changed = false;
+  for (const label of ['Plate length', 'Plate width']) {
+    if (values[label] < smallest) { values[label] = smallest; changed = true; }
+  }
+  return changed;
+}
+function showValues() {
+  params.forEach((p, i) => { $('p' + i).value = $('n' + i).value = values[p.label]; });
+}
 function set(p, v) {
   values[p.label] = v;
+  if (applyRules()) showValues();
   save();
   schedulePreview();
 }
@@ -424,6 +439,7 @@ builder.load().then(({catalog}) => {
     const v = saved?.[p.label];
     values[p.label] = typeof v === 'number' && Number.isFinite(v) ? snapTo(p, clamp(p, v)) : p.default;
   }
+  applyRules();
   renderParams();
   $('download').disabled = false; $('download').textContent = 'Download STL';
   $('share').disabled = false;

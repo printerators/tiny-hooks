@@ -113,6 +113,25 @@ test('the page, in a simulated browser', { skip: built ? false : 'build the site
     assert.equal(requested.at(-1)[1][lengthKey], 30);
     assert.deepEqual(sizeOf((await session.export('hook', requested.at(-1)[1])).data).slice(0, 2), [30, 10], 'an 8 mm peg on a 30 x 10 plate');
 
+    // --- the plate is never smaller than the peg plus 1 mm each side: a thicker peg makes it bigger, and it can't be
+    //     made smaller than the peg; the sliders show what is built ---
+    const iw = model.parameters.findIndex(q => q.label === 'Plate width'), widthKey = model.parameters[iw].key;
+    requested.length = 0;
+    slider.value = '12'; slider.dispatchEvent(new w.Event('input', { bubbles: true }));
+    assert.equal(api.values()['Plate width'], 14, 'a 12 mm peg makes the 10 mm plate 14 wide');
+    assert.equal(d.getElementById('n' + iw).value, '14', 'and its slider says so');
+    assert.equal(api.values()['Plate length'], 30, 'the 30 mm length is long enough already');
+    await until(() => requested.length > 0);
+    assert.equal(requested.at(-1)[1][widthKey], 14, 'built with the wider plate');
+    const widthSlider = d.getElementById('p' + iw);
+    widthSlider.value = '4'; widthSlider.dispatchEvent(new w.Event('input', { bubbles: true }));
+    assert.equal(api.values()['Plate width'], 14, 'the plate can\'t be made narrower than the peg');
+    assert.equal(widthSlider.value, '14');
+    slider.value = '9.5'; slider.dispatchEvent(new w.Event('input', { bubbles: true }));
+    assert.equal(api.values()['Plate width'], 14, 'a thinner peg leaves the plate as it is');
+    widthSlider.value = '4'; widthSlider.dispatchEvent(new w.Event('input', { bubbles: true }));
+    assert.equal(api.values()['Plate width'], 12, 'and lets it be made narrower, to 9.5 + 2 rounded up to a whole millimetre');
+
     // --- typing a value out of range is held to the range and to the step ---
     box.value = '99'; box.dispatchEvent(new w.Event('change', { bubbles: true }));
     assert.equal(api.values()[label], p.maximum, 'held to the maximum');
@@ -127,8 +146,9 @@ test('the page, in a simulated browser', { skip: built ? false : 'build the site
     await d.getElementById('download').onclick();
     URL.createObjectURL = createObjectURL;
     assert.equal(name, 'tiny-hook.stl');
-    // a 6.5 mm peg on the 30 x 10 plate: 1 + 10 cos 15° + 2.85 sin 15° = 11.4 tall (see TinyHookTests.swift)
-    assert.deepEqual(sizeOf(new Uint8Array(await saved.arrayBuffer())).map(v => +v.toFixed(1)), [30, 10, 11.4]);
+    // a 6.5 mm peg, 1 + 10 cos 15° + 2.85 sin 15° = 11.4 tall (see TinyHookTests.swift), on the plate the 12 mm peg
+    // typed above made 14 wide: making the peg thinner again leaves the plate as it is
+    assert.deepEqual(sizeOf(new Uint8Array(await saved.arrayBuffer())).map(v => +v.toFixed(1)), [30, 14, 11.4]);
 
     // --- the setting is kept, and bad saved values are not trusted ---
     await sleep(400);
@@ -159,6 +179,10 @@ test('the page, in a simulated browser', { skip: built ? false : 'build the site
     assert.equal(JSON.parse(linked.w.localStorage.getItem('tiny-hook-settings'))[label], 4, 'and from then on it is saved');
     const odd = await open(undefined, `#${key}=far`);
     assert.equal(odd.api.values()[label], p.default, 'a link value that is not a number is the default');
+    const tight = await open(undefined, `#${key}=12&${widthKey}=4&${lengthKey}=8`);
+    assert.deepEqual([tight.api.values()['Plate length'], tight.api.values()['Plate width']], [14, 14], 'a link with a plate too small for its peg opens with the smallest plate that fits');
+    const stored = await open(JSON.stringify({ [label]: 12, 'Plate width': 4 }));
+    assert.equal(stored.api.values()['Plate width'], 14, 'and so do saved settings');
 
     // --- reset ---
     d.getElementById('reset').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
@@ -167,7 +191,7 @@ test('the page, in a simulated browser', { skip: built ? false : 'build the site
     // --- no WebGL here, so the preview says so, and the page threw nothing ---
     await sleep(300);
     assert.match(d.getElementById('pvMsg').textContent, /WebGL/);
-    assert.deepEqual([...errors, ...again.errors, ...hostile.errors, ...broken.errors, ...linked.errors, ...odd.errors], []);
+    assert.deepEqual([...errors, ...again.errors, ...hostile.errors, ...broken.errors, ...linked.errors, ...odd.errors, ...tight.errors, ...stored.errors], []);
   } finally {
     server.close();
   }
