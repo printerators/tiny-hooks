@@ -1,0 +1,12 @@
+{
+  "name": "tiny-hooks",
+  "private": true,
+  "type": "module",
+  "description": "Make small 3D-printable stick-on hooks in the browser.",
+  "scripts": {
+    "test": "node --test Web/"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}
